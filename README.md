@@ -672,6 +672,20 @@ LINE_NUMBER > 10
 - All terms and operators must be separated by spaces
 - Regular expressions can only be compared with `==` or `!=` against strings
 - Values are compared based on their type (string `'5313'` does not equal number `5313`)
+- The whole statement must parse. Text left over after a complete expression is
+  an error, not ignored: `{a} == 1 & {b} == 2` (a single `&` is not an
+  operator), `{a} == 1 {b} == 2` (missing `AND`/`OR`), `{a} == {b} == {c}`
+  (chained comparison) and `{d} <= 2000-12-31T23:59Z` (date terms have no time
+  part) all fail. Wrap a value that contains a `'` in a regex instead, e.g.
+  `{site} == re'L.Isle Verte'`. The error names the step parameter and marks
+  where parsing stopped:
+
+  ```
+  Could not parse boolean_statement (boolean statement): unexpected text after a complete expression at character 10:
+      {a} == 1 & {b} == 2
+               ^
+  '{a} == 1' is a complete expression but '& {b} == 2' after it is not part of it. Check quotes and operators (...).
+  ```
 
 ---
 
@@ -683,6 +697,10 @@ The `boolean_add_computed_field` processor supports math expressions when `math_
 
 **Terms:** numbers and `{field}` references only. `ROW_NUMBER` / `LINE_NUMBER`
 are only supported in boolean statements, not in math expressions.
+
+Parentheses group sub-expressions. As with boolean statements the whole value
+must parse: `{a} + 2 foo` is an error (naming e.g.
+`fields[0].functions[1].value`), not `{a} + 2`.
 
 **Example:**
 

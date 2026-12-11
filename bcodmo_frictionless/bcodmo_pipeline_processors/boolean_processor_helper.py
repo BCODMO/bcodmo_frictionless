@@ -12,8 +12,10 @@ from pyparsing import (
     Literal,
     Forward,
     ZeroOrMore,
-    ParseException,
+    ParseBaseException,
     ParseResults,
+    col as pp_col,
+    line as pp_line,
 )
 from decimal import Decimal, InvalidOperation
 
@@ -501,10 +503,9 @@ _BRACED_OR_QUOTED = re.compile(r"\{.*?\}|'.*?'")
 
 def _check_math_row_number(function):
     """
-    The math grammar has no ROW_NUMBER term. Without this check a math value
-    of "ROW_NUMBER * 2" fails with an opaque pyparsing error, and
-    "{x} + ROW_NUMBER" is worse: parsing stops at the unknown word and the
-    value silently becomes just {x}.
+    The math grammar has no ROW_NUMBER term. Strict parsing would reject
+    "ROW_NUMBER * 2" or "{x} + ROW_NUMBER" anyway, but only as a generic
+    syntax error; this names the actual problem and where ROW_NUMBER works.
     """
     match = _ROW_NUMBER_WORD.search(_BRACED_OR_QUOTED.sub(" ", function))
     if match:
@@ -516,20 +517,91 @@ def _check_math_row_number(function):
         )
 
 
-def get_expression(function, expr_parser=boolean_expr):
+class ExpressionParseError(ValueError):
+    """
+    A boolean statement or math expression that does not parse completely.
+
+    ``param`` is the step parameter the expression came from, ``expression``
+    the text, ``loc`` the 0-based character offset where parsing stopped and
+    ``trailing`` whether a complete expression was followed by extra text
+    (as opposed to the expression itself being malformed).
+    """
+
+    def __init__(self, message, param=None, expression=None, loc=None, trailing=False):
+        super().__init__(message)
+        self.param = param
+        self.expression = expression
+        self.loc = loc
+        self.trailing = trailing
+
+
+def _caret_lines(function, loc):
+    """The line of ``function`` containing ``loc`` with a ^ under that column."""
+    line = pp_line(loc, function)
+    column = pp_col(loc, function)
+    return f"    {line}\n    {' ' * (column - 1)}^"
+
+
+def get_expression(function, expr_parser=boolean_expr, param=None):
+    """
+    Parse a boolean statement (default) or math expression (``math_expr``).
+
+    Parsing is strict: the whole string has to be one expression. Text after a
+    complete expression is an error rather than being silently dropped (which
+    used to make e.g. "{a} == 1 & {b} == 2" evaluate as just "{a} == 1").
+
+    ``param`` names the step parameter in error messages; it defaults to
+    "boolean_statement" for boolean statements and "value" for math.
+    """
     if not function:
         return None
     is_math = expr_parser is math_expr
     if is_math:
         _check_math_row_number(function)
     try:
-        return expr_parser.parseString(function)
-    except ParseException as e:
-        kind = "math expression" if is_math else "boolean string"
-        raise type(e)(
-            f"Error parsing {kind} {function}. Make sure all strings are surrounded by ' ' and all fields are surrounded by {{ }}: "
-            + str(e)
-        ).with_traceback(sys.exc_info()[2])
+        return expr_parser.parseString(function, parseAll=True)
+    except ParseBaseException as strict_error:
+        error = strict_error
+
+    kind = "math expression" if is_math else "boolean statement"
+    if param is None:
+        param = "value" if is_math else "boolean_statement"
+
+    try:
+        expr_parser.parseString(function)
+        trailing = True
+    except ParseBaseException as lenient_error:
+        # The expression itself is malformed; point at where that failed.
+        error = lenient_error
+        trailing = False
+
+    loc = min(max(error.loc, 0), len(function))
+    if trailing:
+        if is_math:
+            hint = "operators are + - * / ^ and parentheses; fields go in { }"
+        else:
+            hint = (
+                "join conditions with AND/OR/&&/||, compare with "
+                "==, !=, <, <=, >, >=; strings go in ' ', fields in { }"
+            )
+        message = (
+            f"Could not parse {param} ({kind}): unexpected text after a complete "
+            f"expression at character {loc + 1}:\n"
+            f"{_caret_lines(function, loc)}\n"
+            f"{function[:loc].strip()!r} is a complete expression but "
+            f"{function[loc:].strip()!r} after it is not part of it. Check quotes "
+            f"and operators ({hint})."
+        )
+    else:
+        message = (
+            f"Could not parse {param} ({kind}) at character {loc + 1}:\n"
+            f"{_caret_lines(function, loc)}\n"
+            f"Make sure all strings are surrounded by ' ' and all fields are "
+            f"surrounded by {{ }}."
+        )
+    raise ExpressionParseError(
+        message, param=param, expression=function, loc=loc, trailing=trailing
+    )
 
 
 def expression_field_refs(parsed):
@@ -554,17 +626,17 @@ def expression_field_refs(parsed):
     return refs
 
 
-def get_compiled_boolean(function):
+def get_compiled_boolean(function, param=None):
     """Parse and compile a boolean string into a per-row callable (or None)."""
-    expression = get_expression(function, boolean_expr)
+    expression = get_expression(function, boolean_expr, param=param)
     if expression is None:
         return None
     return compile_boolean(expression)
 
 
-def get_compiled_math(function):
+def get_compiled_math(function, param=None):
     """Parse and compile a math string into a per-row callable (or None)."""
-    expression = get_expression(function, math_expr)
+    expression = get_expression(function, math_expr, param=param)
     if expression is None:
         return None
     return compile_math(expression)

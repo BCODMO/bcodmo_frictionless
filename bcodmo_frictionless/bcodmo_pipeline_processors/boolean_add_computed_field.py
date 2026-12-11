@@ -26,7 +26,7 @@ from bcodmo_frictionless.bcodmo_pipeline_processors.helper import (
 )
 
 
-def _compile_field_plan(field):
+def _compile_field_plan(field, field_index=0):
     """
     Compile a field's functions once, up front, into a list of
     ``(predicate, apply_value)`` pairs.
@@ -45,10 +45,12 @@ def _compile_field_plan(field):
     """
     field_type = field.get("type", None)
 
-    def make_apply(function):
+    def make_apply(function, param):
         value_string = function.get("value", "")
         if function.get("math_operation", False):
-            value_expression = get_expression(value_string, math_expr)
+            value_expression = get_expression(
+                value_string, math_expr, param=f"{param}.value"
+            )
             math_fn = compile_math(value_expression)
 
             def apply_value(row_counter, row, new_row, missing_values):
@@ -71,7 +73,8 @@ def _compile_field_plan(field):
         return apply_value
 
     plan = []
-    for function in field.get("functions", []):
+    for function_index, function in enumerate(field.get("functions", [])):
+        param = _function_param(field_index, function_index)
         if function.get("always_run", False):
             predicate = True
         else:
@@ -80,24 +83,38 @@ def _compile_field_plan(field):
                 raise Exception(
                     f"Missing boolean string for function in boolean_add_computed_fields"
                 )
-            predicate = compile_boolean(get_expression(boolean_string))
-        plan.append((predicate, make_apply(function)))
+            predicate = compile_boolean(
+                get_expression(boolean_string, param=f"{param}.boolean")
+            )
+        plan.append((predicate, make_apply(function, param)))
 
     # Reversed so the row loop can break on the first (i.e. last-defined) match.
     plan.reverse()
     return plan
 
 
+def _function_param(field_index, function_index):
+    """How a function's parameters are named in expression parse errors."""
+    return f"fields[{field_index}].functions[{function_index}]"
+
+
 def _field_refs(fields):
     refs = []
-    for field in fields:
-        for function in field.get("functions", []):
+    for field_index, field in enumerate(fields):
+        for function_index, function in enumerate(field.get("functions", [])):
+            param = _function_param(field_index, function_index)
             expressions = []
             if not function.get("always_run", False):
-                expressions.append(get_expression(function.get("boolean", "")))
+                expressions.append(
+                    get_expression(
+                        function.get("boolean", ""), param=f"{param}.boolean"
+                    )
+                )
             if function.get("math_operation", False):
                 expressions.append(
-                    get_expression(function.get("value", ""), math_expr)
+                    get_expression(
+                        function.get("value", ""), math_expr, param=f"{param}.value"
+                    )
                 )
             for expression in expressions:
                 for ref in expression_field_refs(expression):
@@ -118,7 +135,10 @@ def _apply_field_type(new_col, field_type):
 
 def process_resource(rows, fields, missing_values):
     # Compile every field's functions once, before touching any rows.
-    field_plans = [(field["target"], _compile_field_plan(field)) for field in fields]
+    field_plans = [
+        (field["target"], _compile_field_plan(field, field_index))
+        for field_index, field in enumerate(fields)
+    ]
 
     row_counter = 0
     for row in rows:
@@ -162,9 +182,7 @@ def boolean_add_computed_field(fields, resources=None):
                 available = [f["name"] for f in package_fields] + [
                     f["target"] for f in fields
                 ]
-                check_fields_exist(
-                    _field_refs(fields), available, resource["name"]
-                )
+                check_fields_exist(_field_refs(fields), available, resource["name"])
 
                 # Create a list of names and a lookup dict for the new fields
                 new_field_names = [f["target"] for f in fields]
