@@ -1,6 +1,9 @@
+import difflib
 import redis
 import os
+import re
 import time
+import unicodedata
 
 
 def get_missing_values(res):
@@ -8,6 +11,115 @@ def get_missing_values(res):
         "schema",
         {},
     ).get("missingValues", [""])
+
+
+def _field_name_needs_repr(name):
+    # A name that would print misleadingly between plain quotes: a non-breaking
+    # space ('\xa0'), a tab, a zero-width character, a leading/trailing space.
+    return (not name.isprintable()) or name != name.strip()
+
+
+def format_field_name(name):
+    """
+    A field name for an error message: in double quotes when it prints
+    unambiguously, otherwise its repr so invisible characters show up
+    ('Depth\xa0m', 'Depth ').
+    """
+    if not isinstance(name, str):
+        return repr(name)
+    if _field_name_needs_repr(name):
+        return repr(name)
+    return f'"{name}"'
+
+
+def _normalize_field_name(name):
+    # Unicode-compatibility fold (\xa0 -> space, full-width -> ASCII), collapse
+    # every whitespace run to one space, trim, ignore case.
+    name = unicodedata.normalize("NFKC", str(name))
+    name = re.sub(r"[\s\u200b\u200c\u200d\ufeff]+", " ", name)
+    return name.strip().casefold()
+
+
+def nearest_field_name(name, available):
+    """
+    The available field name closest to ``name``, or None. A name that differs
+    only in whitespace, invisible characters or case is always the nearest;
+    otherwise difflib's best match above its default cutoff.
+    """
+    available = [a for a in available if isinstance(a, str)]
+    if not available or not isinstance(name, str):
+        return None
+    normalized = _normalize_field_name(name)
+    for candidate in available:
+        if _normalize_field_name(candidate) == normalized:
+            return candidate
+    by_normalized = {}
+    for candidate in available:
+        by_normalized.setdefault(_normalize_field_name(candidate), candidate)
+    matches = difflib.get_close_matches(normalized, list(by_normalized), n=1)
+    if matches:
+        return by_normalized[matches[0]]
+    return None
+
+
+def field_not_found_message(name, available, resource_name=None, label="Field"):
+    """
+    The one wording for "a step references a field that is not there": the
+    missing name, the resource, the nearest match and every available field.
+    Names with invisible or odd whitespace are shown repr-escaped, so a name
+    that differs from the loaded one only by a '\xa0' is visible as such.
+
+    ``label`` lets a caller say what kind of reference failed ("Join source
+    key field", "Sort key field") while keeping the rest of the wording.
+    """
+    available = list(available)
+    message = f"{label} {format_field_name(name)} not found"
+    if resource_name is not None:
+        message += f' in resource "{resource_name}"'
+    message += "."
+    match = nearest_field_name(name, available)
+    if match is not None:
+        message += f" Did you mean {format_field_name(match)}?"
+        if isinstance(name, str) and _normalize_field_name(
+            match
+        ) == _normalize_field_name(name):
+            message += (
+                " The names differ only in case, whitespace or invisible"
+                " characters; copy the field name exactly as loaded."
+            )
+    # repr of each name, as Python prints a list, so '\xa0' and trailing
+    # spaces are visible in the available names too.
+    message += f" Available fields: [{', '.join(repr(a) for a in available)}]"
+    return message
+
+
+class FieldKeyError(KeyError):
+    """
+    A KeyError whose message prints as written. A plain KeyError's str() is
+    the repr of its argument, which wraps the message in quotes and doubles
+    every backslash, so '\xa0' in a field name would read as '\\xa0'.
+    """
+
+    def __str__(self):
+        return str(self.args[0]) if self.args else ""
+
+
+def check_fields_exist(names, available, resource_name=None, label="Field", exc=Exception):
+    """
+    Raise ``exc`` with field_not_found_message for the first name in ``names``
+    that is not in ``available``. ``exc=KeyError`` raises a FieldKeyError.
+    """
+    if exc is KeyError:
+        exc = FieldKeyError
+    available = list(available)
+    available_set = set(available)
+    for name in names:
+        if name not in available_set:
+            raise exc(
+                field_not_found_message(
+                    name, available, resource_name=resource_name, label=label
+                )
+            )
 
 
 def get_redis_connection():

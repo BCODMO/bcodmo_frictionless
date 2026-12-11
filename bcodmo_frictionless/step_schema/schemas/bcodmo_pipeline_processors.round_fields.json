@@ -8,7 +8,9 @@
       "items": {
         "type": "object",
         "properties": {
-          "name": {},
+          "name": {
+            "x-field-ref": true
+          },
           "digits": {},
           "preserve_trailing_zeros": {},
           "maximum_precision": {},
@@ -18,7 +20,9 @@
       }
     },
     "resources": {},
-    "boolean_statement": {}
+    "boolean_statement": {
+      "x-field-ref": "template"
+    }
   },
   "additionalProperties": false
 }

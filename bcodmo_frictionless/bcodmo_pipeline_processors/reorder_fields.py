@@ -1,6 +1,10 @@
 from dataflows.helpers.resource_matcher import ResourceMatcher
 import logging
 
+from bcodmo_frictionless.bcodmo_pipeline_processors.helper import (
+    field_not_found_message,
+)
+
 from dataflows import Flow
 
 
@@ -18,7 +22,9 @@ def reorder_fields(fields, resources=None):
                         field_index = package_field_names.index(field)
                     except ValueError:
                         raise Exception(
-                            f"Field {field} not found in the list of fields: {package_field_names}"
+                            field_not_found_message(
+                                field, package_field_names, resource["name"]
+                            )
                         )
                     new_fields_list.append(package_fields[field_index])
 

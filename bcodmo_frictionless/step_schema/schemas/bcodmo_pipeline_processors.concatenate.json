@@ -15,7 +15,9 @@
     "fields": {
       "type": "object",
       "properties": {},
-      "additionalProperties": true
+      "additionalProperties": true,
+      "x-field-ref-keys": "new",
+      "x-field-ref-values": true
     },
     "include_source_name": {},
     "include_source_names": {
@@ -24,12 +26,16 @@
         "type": "object",
         "properties": {
           "type": {},
-          "column_name": {}
+          "column_name": {
+            "x-field-ref": "new"
+          }
         },
         "additionalProperties": false
       }
     },
-    "source_field_name": {},
+    "source_field_name": {
+      "x-field-ref": "new"
+    },
     "missing_values": {},
     "cache_id": {}
   },

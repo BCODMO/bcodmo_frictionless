@@ -3,7 +3,9 @@
   "title": "delete_fields",
   "type": "object",
   "properties": {
-    "fields": {},
+    "fields": {
+      "x-field-ref": true
+    },
     "resources": {},
     "regex": {}
   },

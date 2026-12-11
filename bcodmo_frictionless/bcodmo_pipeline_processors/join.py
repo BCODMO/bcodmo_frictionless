@@ -13,6 +13,9 @@ from dataflows.helpers.resource_matcher import ResourceMatcher
 from bcodmo_frictionless.bcodmo_pipeline_processors.helper import (
     BlockingStepProgress,
     REDIS_PROGRESS_DRAINING_FLAG,
+    FieldKeyError,
+    check_fields_exist,
+    field_not_found_message,
 )
 
 
@@ -43,6 +46,16 @@ class KeyCalc(object):
             key_list = re.findall(r'\{(.*?)\}', key_spec)
         self.key_spec = key_spec
         self.key_list = key_list
+
+    def field_names(self):
+        # The field names the key reads, without format specs/conversions
+        # ({depth:.2f}, {name!s}) and without the row-number placeholder {#}.
+        names = []
+        for key in self.key_list:
+            name = re.split(r'[:!]', key, maxsplit=1)[0]
+            if name != '#' and name not in names:
+                names.append(name)
+        return names
 
     def __call__(self, row, row_number):
         return self.key_spec.format(**{**row, '#': row_number})
@@ -404,8 +417,12 @@ def join_aux(source_name, source_key, source_delete,  # noqa: C901
                         next(filter(lambda f: f['name'] == spec['name'],
                                     source_spec['schema']['fields']))
                 except StopIteration:
-                    raise KeyError('Failed to find field with name %s in resource %s' %
-                                   (spec['name'], source_spec['name']))
+                    raise FieldKeyError(field_not_found_message(
+                        spec['name'],
+                        [f['name'] for f in source_spec['schema']['fields']],
+                        source_spec['name'],
+                        label='Join field',
+                    ))
                 if copy_properties:
                     to_copy = copy.deepcopy(source_field)
                 data_type = source_field['type']
@@ -442,6 +459,13 @@ def join_aux(source_name, source_key, source_delete,  # noqa: C901
             if resource['name'] == source_name:
                 nonlocal fields
                 source_spec = resource
+                check_fields_exist(
+                    source_key.field_names(),
+                    [f['name'] for f in resource.get('schema', {}).get('fields', [])],
+                    source_name,
+                    label='Join source key field',
+                    exc=KeyError,
+                )
                 schema_fields = source_spec.get('schema', {}).get('fields', [])
                 expand_fields(fields, schema_fields)
                 fields = order_fields(fields, schema_fields)
@@ -460,6 +484,14 @@ def join_aux(source_name, source_key, source_delete,  # noqa: C901
                 assert isinstance(source_spec, dict),\
                        'Source resource ({}) must appear before target resource ({}), found: {}'\
                        .format(source_name, target_name, resource_names)
+                if target_key is not None:
+                    check_fields_exist(
+                        target_key.field_names(),
+                        [f['name'] for f in resource.get('schema', {}).get('fields', [])],
+                        target_name,
+                        label='Join target key field',
+                        exc=KeyError,
+                    )
                 resource = process_target_resource(source_spec, resource)
                 new_resources.append(resource)
 

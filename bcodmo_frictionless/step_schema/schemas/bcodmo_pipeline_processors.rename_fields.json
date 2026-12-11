@@ -8,8 +8,12 @@
       "items": {
         "type": "object",
         "properties": {
-          "old_field": {},
-          "new_field": {}
+          "old_field": {
+            "x-field-ref": true
+          },
+          "new_field": {
+            "x-field-ref": "new"
+          }
         },
         "additionalProperties": false
       }

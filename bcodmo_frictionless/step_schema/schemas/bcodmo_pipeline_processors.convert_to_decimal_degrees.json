@@ -9,8 +9,12 @@
       "items": {
         "type": "object",
         "properties": {
-          "input_field": {},
-          "output_field": {},
+          "input_field": {
+            "x-field-ref": true
+          },
+          "output_field": {
+            "x-field-ref": "new"
+          },
           "format": {},
           "pattern": {},
           "directional": {},
@@ -20,7 +24,9 @@
         "additionalProperties": false
       }
     },
-    "boolean_statement": {}
+    "boolean_statement": {
+      "x-field-ref": "template"
+    }
   },
   "additionalProperties": false
 }

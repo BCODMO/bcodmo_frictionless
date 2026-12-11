@@ -4,6 +4,10 @@ import sys
 from dataflows.helpers.resource_matcher import ResourceMatcher
 from dataflows import Flow
 
+from bcodmo_frictionless.bcodmo_pipeline_processors.helper import (
+    field_not_found_message,
+)
+
 
 def process_resource(rows, fields, pattern):
     # The old field name -> new field name mapping is constant for the whole
@@ -52,8 +56,11 @@ def rename_fields_regex(fields, pattern, resources=None):
                 for field in fields:
                     if field not in package_field_names:
                         raise Exception(
-                            f'Field "{field}" not found in resource "{resource["name"]}". '
-                            f'Available fields: {sorted(package_field_names)}'
+                            field_not_found_message(
+                                field,
+                                [f["name"] for f in resource["schema"]["fields"]],
+                                resource["name"],
+                            )
                         )
                     new_field_name = re.sub(
                         str(pattern["find"]),

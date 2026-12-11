@@ -3,7 +3,9 @@
   "title": "bcodmo_pipeline_processors.sort",
   "type": "object",
   "properties": {
-    "sort-by": {},
+    "sort-by": {
+      "x-field-ref": "template"
+    },
     "resources": {},
     "reverse": {},
     "cache_id": {}

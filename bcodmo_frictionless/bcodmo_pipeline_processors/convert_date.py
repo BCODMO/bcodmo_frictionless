@@ -15,7 +15,10 @@ from bcodmo_frictionless.bcodmo_pipeline_processors.boolean_processor_helper imp
     get_expression,
     check_line,
 )
-from bcodmo_frictionless.bcodmo_pipeline_processors.helper import get_missing_values
+from bcodmo_frictionless.bcodmo_pipeline_processors.helper import (
+    field_not_found_message,
+    get_missing_values,
+)
 
 
 EXCEL_START_DATE = datetime(1899, 12, 30)
@@ -95,7 +98,7 @@ def process_resource(
                     input_field = input_d["field"]
                     if input_field not in new_row:
                         raise Exception(
-                            f"Input field {input_field} not found: {new_row}"
+                            field_not_found_message(input_field, list(new_row.keys()))
                         )
                     val = new_row[input_field]
                     if val in missing_values or val is None:
@@ -128,7 +131,7 @@ def process_resource(
                 input_field = field["input_field"]
                 if input_field not in new_row:
                     raise Exception(
-                        f"Input field {input_field} not found: {new_row}"
+                        field_not_found_message(input_field, list(new_row.keys()))
                     )
                 row_value = new_row[input_field]
                 if "input_format" not in field:
@@ -219,7 +222,7 @@ def process_resource(
                 input_field = field["input_field"]
                 if input_field not in new_row:
                     raise Exception(
-                        f"Input field {input_field} not found: {new_row}"
+                        field_not_found_message(input_field, list(new_row.keys()))
                     )
             else:
                 raise Exception(
@@ -373,15 +376,21 @@ def convert_date(fields, resources=None, boolean_statement=None):
                             input_field = input_d["field"]
                             if input_field not in package_field_names:
                                 raise Exception(
-                                    f'Field "{input_field}" not found in resource "{resource["name"]}". '
-                                    f'Available fields: {sorted(package_field_names)}'
+                                    field_not_found_message(
+                                        input_field,
+                                        [f["name"] for f in resource["schema"]["fields"]],
+                                        resource["name"],
+                                    )
                                 )
                     elif "input_field" in field_config:
                         input_field = field_config["input_field"]
                         if input_field not in package_field_names:
                             raise Exception(
-                                f'Field "{input_field}" not found in resource "{resource["name"]}". '
-                                f'Available fields: {sorted(package_field_names)}'
+                                field_not_found_message(
+                                    input_field,
+                                    [f["name"] for f in resource["schema"]["fields"]],
+                                    resource["name"],
+                                )
                             )
 
                 # Create field name -> field lookup dictionary for efficient access

@@ -4,6 +4,7 @@ from billiard import Pool
 from datapackage import Package
 import time
 from tabulator import Stream
+from tabulator.exceptions import EncodingError
 from tabulator.helpers import extract_options
 from dataflows.processors.parsers import XMLParser, ExcelXMLParser, ExtendedSQLParser
 from tableschema.schema import Schema
@@ -14,14 +15,52 @@ from bcodmo_frictionless.bcodmo_pipeline_processors.loaders import (
 )
 
 
-def _preload_data(load_source, mode, loader, loader_options):
+def _preload_data(load_source, mode, loader, loader_options, encoding=None):
     try:
         loader_obj = loader(**loader_options)
-        chars = loader_obj.load(load_source, mode=mode)
+        # Pass the step's encoding through; without it a multi-file s3 load
+        # always auto-detected, ignoring an explicit "encoding".
+        chars = loader_obj.load(load_source, mode=mode, encoding=encoding)
 
-        return chars.read(), loader_obj.encoding, None
+        try:
+            data = chars.read()
+        except UnicodeDecodeError as e:
+            raise EncodingError(
+                f'Cannot parse the source "{load_source}" using '
+                f'"{loader_obj.encoding}" encoding at "{e.start}"'
+                + encoding_error_hint(encoding)
+            ) from e
+        return data, loader_obj.encoding, None
     except Exception as e:
         return None, None, e
+
+
+ENCODING_EXAMPLES = '"utf-8", "latin-1", "cp1252", "utf-16"'
+
+
+def encoding_error_hint(encoding):
+    """
+    What to append to a tabulator EncodingError so the reader knows the fix:
+    the load step's "encoding" parameter.
+    """
+    if encoding:
+        return (
+            f'. The load step\'s "encoding" is "{encoding}", which does not match '
+            f"the file; set it to the file's actual encoding (e.g. {ENCODING_EXAMPLES})."
+        )
+    return (
+        ". The encoding was auto-detected from the start of the file, which can "
+        "miss characters further in. Set the load step's \"encoding\" parameter "
+        f"to the file's encoding (e.g. {ENCODING_EXAMPLES}); \"cp1252\" or "
+        "\"latin-1\" is usual for CSVs exported from Excel on Windows."
+    )
+
+
+def _annotate_encoding_errors(it, encoding):
+    try:
+        yield from it
+    except EncodingError as e:
+        raise EncodingError(str(e) + encoding_error_hint(encoding)) from e
 
 
 def get_mode(_format):
@@ -90,7 +129,13 @@ class standard_load_multiple(standard_load):
 
                     proc = pool.apply_async(
                         _preload_data,
-                        (load_source, mode, BcodmoAWS, loader_options),
+                        (
+                            load_source,
+                            mode,
+                            BcodmoAWS,
+                            loader_options,
+                            self.options.get("encoding"),
+                        ),
                     )
                     procs[load_source] = proc
 
@@ -122,7 +167,12 @@ class standard_load_multiple(standard_load):
                         encoding=encoding,
                     )
 
-            super(standard_load_multiple, self).process_datapackage(Package())
+            try:
+                super(standard_load_multiple, self).process_datapackage(Package())
+            except EncodingError as e:
+                raise EncodingError(
+                    str(e) + encoding_error_hint(self.options.get("encoding"))
+                ) from e
 
         dp.descriptor.setdefault("resources", []).extend(self.resource_descriptors)
         return dp
@@ -242,6 +292,12 @@ class standard_load_multiple(standard_load):
                 descriptor["schema"] = schema
                 descriptor["format"] = self.options.get("format", stream.format)
                 descriptor["path"] += ".{}".format(stream.format)
-                self.iterators.append(stream.iter(keyed=True))
+                # A bad byte past the encoding-detection sample only fails once
+                # rows stream; add the "encoding" hint there too.
+                self.iterators.append(
+                    _annotate_encoding_errors(
+                        stream.iter(keyed=True), self.options.get("encoding")
+                    )
+                )
         dp.descriptor.setdefault("resources", []).extend(self.resource_descriptors)
         return dp

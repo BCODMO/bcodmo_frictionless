@@ -4,7 +4,9 @@
   "type": "object",
   "properties": {
     "resources": {},
-    "boolean_statement": {}
+    "boolean_statement": {
+      "x-field-ref": "template"
+    }
   },
   "additionalProperties": false
 }

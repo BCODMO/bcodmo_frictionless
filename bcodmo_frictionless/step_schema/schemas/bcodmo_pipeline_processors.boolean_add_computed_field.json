@@ -8,7 +8,9 @@
       "items": {
         "type": "object",
         "properties": {
-          "target": {},
+          "target": {
+            "x-field-ref": "new"
+          },
           "type": {},
           "functions": {
             "type": "array",
@@ -16,8 +18,12 @@
               "type": "object",
               "properties": {
                 "always_run": {},
-                "boolean": {},
-                "value": {},
+                "boolean": {
+                  "x-field-ref": "template"
+                },
+                "value": {
+                  "x-field-ref": "template"
+                },
                 "math_operation": {}
               },
               "additionalProperties": false

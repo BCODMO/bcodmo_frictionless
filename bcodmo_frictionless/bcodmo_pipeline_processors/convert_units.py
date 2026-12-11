@@ -6,7 +6,10 @@ from decimal import Decimal
 from dataflows import Flow
 from dataflows.helpers.resource_matcher import ResourceMatcher
 
-from bcodmo_frictionless.bcodmo_pipeline_processors.helper import get_missing_values
+from bcodmo_frictionless.bcodmo_pipeline_processors.helper import (
+    field_not_found_message,
+    get_missing_values,
+)
 
 
 def remove_trailing_zeros(f):
@@ -107,8 +110,11 @@ def convert_units(fields, resources=None):
                 for field in fields:
                     if field["name"] not in package_field_names:
                         raise Exception(
-                            f'Field "{field["name"]}" not found in resource "{resource["name"]}". '
-                            f'Available fields: {sorted(package_field_names)}'
+                            field_not_found_message(
+                                field["name"],
+                                [f["name"] for f in resource["schema"]["fields"]],
+                                resource["name"],
+                            )
                         )
 
                 # Create field name -> field lookup dictionary for efficient access

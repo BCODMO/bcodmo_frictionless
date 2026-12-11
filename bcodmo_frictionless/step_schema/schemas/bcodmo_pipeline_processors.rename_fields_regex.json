@@ -3,7 +3,9 @@
   "title": "bcodmo_pipeline_processors.rename_fields_regex",
   "type": "object",
   "properties": {
-    "fields": {},
+    "fields": {
+      "x-field-ref": true
+    },
     "pattern": {
       "type": "object",
       "properties": {

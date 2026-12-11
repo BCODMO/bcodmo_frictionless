@@ -9,10 +9,14 @@
       "items": {
         "type": "object",
         "properties": {
-          "name": {},
+          "name": {
+            "x-field-ref": true
+          },
           "conversion": {},
           "preserve_field": {},
-          "new_field_name": {},
+          "new_field_name": {
+            "x-field-ref": "new"
+          },
           "preserve_metadata": {}
         },
         "additionalProperties": false

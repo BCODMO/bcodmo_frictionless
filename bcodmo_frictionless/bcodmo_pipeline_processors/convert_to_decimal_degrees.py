@@ -10,7 +10,10 @@ from bcodmo_frictionless.bcodmo_pipeline_processors.boolean_processor_helper imp
     get_compiled_boolean,
     check_line_compiled,
 )
-from bcodmo_frictionless.bcodmo_pipeline_processors.helper import get_missing_values
+from bcodmo_frictionless.bcodmo_pipeline_processors.helper import (
+    field_not_found_message,
+    get_missing_values,
+)
 
 
 def process_resource(rows, fields, missing_values, boolean_statement=None):
@@ -26,7 +29,9 @@ def process_resource(rows, fields, missing_values, boolean_statement=None):
             for field in fields:
                 input_field = field["input_field"]
                 if input_field not in row:
-                    raise Exception(f"Input field {input_field} not found: {row}")
+                    raise Exception(
+                        field_not_found_message(input_field, list(row.keys()))
+                    )
                 row_value = row[input_field]
                 output_field = field["output_field"]
                 handle_ob = field.get("handle_out_of_bounds", False)
@@ -186,8 +191,11 @@ def convert_to_decimal_degrees(fields, resources=None, boolean_statement=None):
                     input_field = field_config.get("input_field")
                     if input_field and input_field not in package_field_names:
                         raise Exception(
-                            f'Field "{input_field}" not found in resource "{resource["name"]}". '
-                            f'Available fields: {sorted(package_field_names)}'
+                            field_not_found_message(
+                                input_field,
+                                [f["name"] for f in resource["schema"]["fields"]],
+                                resource["name"],
+                            )
                         )
 
                 # Create field name -> field lookup dictionary for efficient access

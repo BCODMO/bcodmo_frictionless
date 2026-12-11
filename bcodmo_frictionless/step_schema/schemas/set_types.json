@@ -30,7 +30,8 @@
           "description": {}
         },
         "additionalProperties": false
-      }
+      },
+      "x-field-ref-keys": true
     }
   },
   "additionalProperties": false

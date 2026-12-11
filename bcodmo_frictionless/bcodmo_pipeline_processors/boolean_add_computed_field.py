@@ -14,10 +14,16 @@ from bcodmo_frictionless.bcodmo_pipeline_processors.boolean_processor_helper imp
     NULL_VALUES,
     compile_boolean,
     compile_math,
+    expression_field_refs,
     get_expression,
     math_expr,
 )
-from bcodmo_frictionless.bcodmo_pipeline_processors.helper import get_missing_values
+from bcodmo_frictionless.bcodmo_pipeline_processors.helper import (
+    FieldKeyError,
+    check_fields_exist,
+    field_not_found_message,
+    get_missing_values,
+)
 
 
 def _compile_field_plan(field):
@@ -52,7 +58,12 @@ def _compile_field_plan(field):
             return apply_value
 
         def apply_value(row_counter, row, new_row, missing_values):
-            new_val = value_string.format(**row)
+            try:
+                new_val = value_string.format(**row)
+            except KeyError as e:
+                raise FieldKeyError(
+                    field_not_found_message(e.args[0], list(row.keys()))
+                ) from e
             if new_val in NULL_VALUES:
                 new_val = None
             return _apply_field_type(new_val, field_type)
@@ -75,6 +86,24 @@ def _compile_field_plan(field):
     # Reversed so the row loop can break on the first (i.e. last-defined) match.
     plan.reverse()
     return plan
+
+
+def _field_refs(fields):
+    refs = []
+    for field in fields:
+        for function in field.get("functions", []):
+            expressions = []
+            if not function.get("always_run", False):
+                expressions.append(get_expression(function.get("boolean", "")))
+            if function.get("math_operation", False):
+                expressions.append(
+                    get_expression(function.get("value", ""), math_expr)
+                )
+            for expression in expressions:
+                for ref in expression_field_refs(expression):
+                    if ref not in refs:
+                        refs.append(ref)
+    return refs
 
 
 def _apply_field_type(new_col, field_type):
@@ -126,6 +155,16 @@ def boolean_add_computed_field(fields, resources=None):
             if matcher.match(resource["name"]):
                 # Get the old fields
                 package_fields = resource["schema"]["fields"]
+
+                # Check every {field} the boolean and math expressions reference
+                # before reading a row. A function may test a target computed
+                # by this step, so the targets count as available too.
+                available = [f["name"] for f in package_fields] + [
+                    f["target"] for f in fields
+                ]
+                check_fields_exist(
+                    _field_refs(fields), available, resource["name"]
+                )
 
                 # Create a list of names and a lookup dict for the new fields
                 new_field_names = [f["target"] for f in fields]

@@ -17,6 +17,10 @@ from pyparsing import (
 )
 from decimal import Decimal, InvalidOperation
 
+from bcodmo_frictionless.bcodmo_pipeline_processors.helper import (
+    field_not_found_message,
+)
+
 NULL_VALUES = ["null", "NULL", "None", "NONE"]
 ROW_NUMBER = ["ROW_NUMBER", "LINE_NUMBER"]
 
@@ -70,7 +74,7 @@ def parse_boolean(row_counter, res, row, missing_data_values):
         if res.startswith("{") and res.endswith("}"):
             key = res[1:-1]
             if key not in row:
-                raise Exception(f"Invalid field name {key}")
+                raise Exception(field_not_found_message(key, list(row.keys())))
             val = row[key]
             if isinstance(val, datetime):
                 return val
@@ -221,7 +225,7 @@ def parse_math(row_counter, res, row, missing_data_values):
         if res.startswith("{") and res.endswith("}"):
             key = res[1:-1]
             if key not in row:
-                raise Exception(f"Invalid field name {key}")
+                raise Exception(field_not_found_message(key, list(row.keys())))
             val = row[key]
             if val in missing_data_values or val is None:
                 return None
@@ -318,7 +322,7 @@ def compile_boolean(res):
 
             def field_lookup(row_counter, row, missing_data_values, key=key):
                 if key not in row:
-                    raise Exception(f"Invalid field name {key}")
+                    raise Exception(field_not_found_message(key, list(row.keys())))
                 val = row[key]
                 if isinstance(val, datetime):
                     return val
@@ -432,7 +436,7 @@ def compile_math(res):
 
             def field_lookup(row_counter, row, missing_data_values, key=key):
                 if key not in row:
-                    raise Exception(f"Invalid field name {key}")
+                    raise Exception(field_not_found_message(key, list(row.keys())))
                 val = row[key]
                 if val in missing_data_values or val is None:
                     return None
@@ -489,16 +493,65 @@ def compile_math(res):
     return evaluate
 
 
+# ROW_NUMBER / LINE_NUMBER written as a bare word, i.e. not inside a {field}
+# reference or a 'quoted string'.
+_ROW_NUMBER_WORD = re.compile(r"\b(?:" + "|".join(ROW_NUMBER) + r")\b")
+_BRACED_OR_QUOTED = re.compile(r"\{.*?\}|'.*?'")
+
+
+def _check_math_row_number(function):
+    """
+    The math grammar has no ROW_NUMBER term. Without this check a math value
+    of "ROW_NUMBER * 2" fails with an opaque pyparsing error, and
+    "{x} + ROW_NUMBER" is worse: parsing stops at the unknown word and the
+    value silently becomes just {x}.
+    """
+    match = _ROW_NUMBER_WORD.search(_BRACED_OR_QUOTED.sub(" ", function))
+    if match:
+        raise Exception(
+            f"{match.group(0)} is not supported in math expressions "
+            f"({function!r}); it is only supported in boolean statements: a "
+            f"function's \"boolean\", boolean_filter_rows' boolean_statement, or "
+            f"a step's boolean_statement (e.g. \"{match.group(0)} > 1\")."
+        )
+
+
 def get_expression(function, expr_parser=boolean_expr):
     if not function:
         return None
+    is_math = expr_parser is math_expr
+    if is_math:
+        _check_math_row_number(function)
     try:
         return expr_parser.parseString(function)
     except ParseException as e:
+        kind = "math expression" if is_math else "boolean string"
         raise type(e)(
-            f"Error parsing boolean string {function}. Make sure all strings are surrounded by ' ' and all fields are surrounded by {{ }}: "
+            f"Error parsing {kind} {function}. Make sure all strings are surrounded by ' ' and all fields are surrounded by {{ }}: "
             + str(e)
         ).with_traceback(sys.exc_info()[2])
+
+
+def expression_field_refs(parsed):
+    """
+    The field names a parsed boolean or math expression references ({name}
+    terms), in order, without duplicates. Used to check references against the
+    resource schema before any row is read.
+    """
+    refs = []
+
+    def walk(node):
+        if isinstance(node, str):
+            if node.startswith("{") and node.endswith("}"):
+                name = node[1:-1]
+                if name not in refs:
+                    refs.append(name)
+        elif isinstance(node, (ParseResults, list, tuple)):
+            for child in node:
+                walk(child)
+
+    walk(parsed)
+    return refs
 
 
 def get_compiled_boolean(function):

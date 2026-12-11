@@ -10,6 +10,7 @@ from dataflows.helpers.resource_matcher import ResourceMatcher
 
 from bcodmo_frictionless.bcodmo_pipeline_processors.helper import (
     BlockingStepProgress,
+    check_fields_exist,
 )
 
 
@@ -67,6 +68,15 @@ class KeyCalc(object):
         return self.calculator(row)
 
 
+def _key_field_names(key_spec):
+    # The field names a sort-by spec reads: "{a}{b:>10}" or ["a", "b"].
+    if isinstance(key_spec, str):
+        return [KEY_RE.findall(fmt[1:])[0] for fmt in FIELDS_RE.findall(key_spec)]
+    if isinstance(key_spec, (list, tuple)):
+        return list(key_spec)
+    return []
+
+
 def _sorter(rows, key_calc, reverse, batch_size, cache_id=None, resource_name=None):
     db = KVFile(size=KVFILE_CACHE_SIZE)
 
@@ -104,6 +114,18 @@ def sort_rows(key, resources=None, reverse=False, batch_size=1000, cache_id=None
 
     def func(package):
         matcher = ResourceMatcher(resources, package.pkg)
+        # Check the sort keys against each matched resource before buffering
+        # any row; otherwise a typo surfaces as a bare KeyError mid-sort.
+        key_names = _key_field_names(key)
+        for resource in package.pkg.descriptor["resources"]:
+            if matcher.match(resource["name"]):
+                check_fields_exist(
+                    key_names,
+                    [f["name"] for f in resource.get("schema", {}).get("fields", [])],
+                    resource["name"],
+                    label="Sort key field",
+                    exc=KeyError,
+                )
         yield package.pkg
         for rows in package:
             if matcher.match(rows.res.name):

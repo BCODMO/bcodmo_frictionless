@@ -250,3 +250,75 @@ class TestConstraints:
         # rename_fields and a resource-less set_types stay clean.
         assert check_steps([step("bcodmo_pipeline_processors.rename_fields", {"resources": ["a", "b"], "fields": []})]) == []
         assert check_steps([step("bcodmo_pipeline_processors.set_types", {"types": {}})]) == []
+
+
+class TestFieldRefAnnotations:
+    ALLOWED = {
+        "x-field-ref": {True, "new", "template"},
+        "x-field-ref-keys": {True, "new"},
+        "x-field-ref-values": {True},
+    }
+
+    def _annotations(self, node, path, acc):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key.startswith("x-field-ref"):
+                    acc.append((path, key, value))
+                else:
+                    self._annotations(value, f"{path}/{key}", acc)
+        return acc
+
+    def test_annotation_values_are_known(self):
+        for name in schema_names():
+            for path, key, value in self._annotations(load_schema(name), name, []):
+                assert key in self.ALLOWED, (path, key)
+                assert value in self.ALLOWED[key], (path, key, value)
+
+    def test_common_processors_are_annotated(self):
+        props = load_schema("bcodmo_pipeline_processors.rename_fields")["properties"]
+        item = props["fields"]["items"]["properties"]
+        assert item["old_field"]["x-field-ref"] is True
+        assert item["new_field"]["x-field-ref"] == "new"
+        target = load_schema("add_computed_field")["properties"]["fields"]["items"]
+        assert target["properties"]["target"]["x-field-ref"] == "new"
+        for name in (
+            "delete_fields",
+            "bcodmo_pipeline_processors.update_fields",
+            "bcodmo_pipeline_processors.set_types",
+            "bcodmo_pipeline_processors.convert_date",
+            "bcodmo_pipeline_processors.convert_to_decimal_degrees",
+            "bcodmo_pipeline_processors.round_fields",
+            "bcodmo_pipeline_processors.find_replace",
+            "bcodmo_pipeline_processors.boolean_add_computed_field",
+            "bcodmo_pipeline_processors.boolean_filter_rows",
+            "bcodmo_pipeline_processors.split_column",
+            "bcodmo_pipeline_processors.join",
+            "bcodmo_pipeline_processors.concatenate",
+            "bcodmo_pipeline_processors.sort",
+            "bcodmo_pipeline_processors.reorder_fields",
+            "bcodmo_pipeline_processors.string_format",
+            "bcodmo_pipeline_processors.convert_units",
+            "bcodmo_pipeline_processors.extract_nonnumeric",
+            "bcodmo_pipeline_processors.edit_cells",
+        ):
+            assert self._annotations(load_schema(name), name, []), name
+
+    def test_validator_ignores_annotations(self):
+        validate_steps(
+            [
+                step(
+                    "bcodmo_pipeline_processors.rename_fields",
+                    {"fields": [{"old_field": "a", "new_field": "b"}], "resources": ["r"]},
+                ),
+                step(
+                    "bcodmo_pipeline_processors.update_fields",
+                    {"fields": {"a": {"description": "x"}}, "resources": ["r"]},
+                ),
+                step("bcodmo_pipeline_processors.sort", {"sort-by": "{a}", "resources": ["r"]}),
+            ]
+        )
+        # An annotation keyword is not a valid step key.
+        problems = check_steps(
+            [step("bcodmo_pipeline_processors.sort", {"sort-by": "{a}", "x-field-ref": True})]
+        )
+        assert [p.kind for p in problems] == [UNKNOWN_KEY]

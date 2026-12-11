@@ -14,7 +14,10 @@ from bcodmo_frictionless.bcodmo_pipeline_processors.boolean_processor_helper imp
     get_compiled_boolean,
     check_line_compiled,
 )
-from bcodmo_frictionless.bcodmo_pipeline_processors.helper import get_missing_values
+from bcodmo_frictionless.bcodmo_pipeline_processors.helper import (
+    field_not_found_message,
+    get_missing_values,
+)
 
 
 def process_resource(rows, fields, missing_values, suffix=None, boolean_statement=None):
@@ -71,8 +74,11 @@ def extract_nonnumeric(fields, resources=None, suffix="_flag", boolean_statement
                 for field in fields:
                     if field not in package_field_names_set:
                         raise Exception(
-                            f'Field "{field}" not found in resource "{resource["name"]}". '
-                            f'Available fields: {sorted(package_field_names_set)}'
+                            field_not_found_message(
+                                field,
+                                [f["name"] for f in resource["schema"]["fields"]],
+                                resource["name"],
+                            )
                         )
 
                 # Create field name -> field lookup dictionary for efficient access

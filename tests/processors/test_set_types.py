@@ -120,7 +120,7 @@ def test_set_types_nonexistent_field():
         data,
         set_types({"types": {"nonexistent": {"type": "number"}}}),
     ]
-    with pytest.raises(Exception, match="did not match any fields"):
+    with pytest.raises(Exception, match='Field "nonexistent" not found in resource'):
         Flow(*flows).results()
 
 
