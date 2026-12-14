@@ -13,7 +13,9 @@
         "properties": {
           "type": {},
           "format": {},
-          "outputFormat": {},
+          "outputFormat": {
+            "deprecated": true
+          },
           "numberOutputFormat": {},
           "constraints": {
             "type": "object",

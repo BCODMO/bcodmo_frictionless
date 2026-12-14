@@ -22,16 +22,24 @@ def set_types(parameters, resources=None, regex=None, types={}):
                         )
                     for field in fields:
                         if pattern.match(field["name"]):
-                            field.update(options)
+                            # An outputFormat parameter is ignored: the UI has
+                            # no input for it, so one in a step is left over
+                            # (from the LLM builder or an old UI) and goes
+                            # stale when format is edited (laminar_web#1293).
+                            # To reformat a value, use convert_date.
+                            field.update(
+                                {
+                                    k: v
+                                    for k, v in options.items()
+                                    if k != "outputFormat"
+                                }
+                            )
                             # For temporal fields, keep the output format equal
                             # to the input format so the written data matches
-                            # the input. outputFormat is derived here rather
-                            # than being passed in as a parameter, unless the
-                            # caller explicitly provided one.
+                            # the input.
                             if (
                                 field.get("type") in ["datetime", "date", "time"]
                                 and field.get("format")
-                                and "outputFormat" not in options
                             ):
                                 field["outputFormat"] = field["format"]
 
