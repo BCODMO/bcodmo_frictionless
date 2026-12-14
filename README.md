@@ -36,6 +36,20 @@ laminar_server at import, so add the schema with the processor. Keys marked
 `"deprecated": true` are accepted but never suggested. `python -m pytest
 tests/step_schema` covers it.
 
+**After changing any schema, sync bcodmo_llm_api.** It keeps a copy under
+`api/processor_docs/step_schema/` so its tests can hold the processor docs
+the LLM reads (`api/processor_docs/schema.txt`) to the keys the validator
+accepts. In a bcodmo_llm_api checkout next to this one (or with
+`BCODMO_FRICTIONLESS_PATH` set):
+
+```bash
+scripts/sync_step_schema.sh            # copy the schemas in
+(cd api && go test ./processor_docs/)  # then fix schema.txt until this passes
+```
+
+Commit the synced copy in bcodmo_llm_api along with the change here.
+`scripts/sync_step_schema.sh -c` only checks whether the copy is up to date.
+
 Every load also records, per resource it produces, the file
 (`dpp:streamedFrom`) and the sheet (`bcodmo:loadedSheet`) it came from, so
 the output datapackage says where each resource came from even when one
