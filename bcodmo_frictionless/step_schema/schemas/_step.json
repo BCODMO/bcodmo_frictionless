@@ -16,6 +16,8 @@
     "bcodmo_notes": {},
     "llm_notes": {},
     "human_validated": {},
+    "llm_generated": {},
+    "human_edited": {},
     "submission_source": {
       "type": "array",
       "items": {

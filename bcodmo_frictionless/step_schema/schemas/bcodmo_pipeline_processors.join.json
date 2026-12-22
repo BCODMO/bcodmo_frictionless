@@ -7,7 +7,9 @@
       "type": "object",
       "properties": {
         "name": {},
-        "key": {},
+        "key": {
+          "x-field-ref": "template"
+        },
         "delete": {}
       },
       "additionalProperties": false
@@ -16,7 +18,9 @@
       "type": "object",
       "properties": {
         "name": {},
-        "key": {}
+        "key": {
+          "x-field-ref": "template"
+        }
       },
       "additionalProperties": false
     },
@@ -26,11 +30,14 @@
       "additionalProperties": {
         "type": "object",
         "properties": {
-          "name": {},
+          "name": {
+            "x-field-ref": true
+          },
           "aggregate": {}
         },
         "additionalProperties": false
-      }
+      },
+      "x-field-ref-keys": "new"
     },
     "mode": {},
     "full": {},

@@ -9,7 +9,19 @@ from bcodmo_frictionless.bcodmo_pipeline_processors.boolean_processor_helper imp
     get_compiled_boolean,
     check_line_compiled,
 )
-from bcodmo_frictionless.bcodmo_pipeline_processors.helper import get_missing_values
+from bcodmo_frictionless.bcodmo_pipeline_processors.helper import (
+    field_not_found_message,
+    format_field_name,
+    get_missing_values,
+)
+
+
+def _not_a_number_message(field_name, field_type):
+    return (
+        f"round_fields can only round number fields, but field "
+        f"{format_field_name(field_name)} has type {field_type!r}. "
+        f'Add a set_types step before round_fields that sets it to "number".'
+    )
 
 
 def remove_trailing_zeros(f):
@@ -36,8 +48,8 @@ def process_resource(rows, fields, missing_values, boolean_statement=None):
                 for field in fields:
                     cur_schema_field = schema_lookup.get(field["name"], {})
                     # Check if the type in the datapackage is a number
-                    if cur_schema_field["type"] == "number" or (
-                        cur_schema_field["type"] == "integer"
+                    if cur_schema_field.get("type") == "number" or (
+                        cur_schema_field.get("type") == "integer"
                         and field["digits"] == 0
                         and field.get("convert_to_integer", False)
                     ):
@@ -70,7 +82,9 @@ def process_resource(rows, fields, missing_values, boolean_statement=None):
                         row[field["name"]] = rounded_val
                     else:
                         raise Exception(
-                            f'Attempting to round a field ("{field["name"]}") that has not been cast to a number'
+                            _not_a_number_message(
+                                field["name"], cur_schema_field.get("type")
+                            )
                         )
                 yield row
             except Exception as e:
@@ -91,23 +105,36 @@ def round_fields(fields, resources=None, boolean_statement=None):
                 for field in fields:
                     if field["name"] not in package_field_names:
                         raise Exception(
-                            f'Field "{field["name"]}" not found in resource "{resource["name"]}". '
-                            f'Available fields: {sorted(package_field_names)}'
-                        )
-                for field in fields:
-                    if field.get("convert_to_integer", False) and field["digits"] == 0:
-                        if field.get("digits") != 0:
-                            raise Exception(
-                                'The "convert_to_integer" flag cannot be used when "digits" is not 0'
+                            field_not_found_message(
+                                field["name"],
+                                [f["name"] for f in resource["schema"]["fields"]],
+                                resource["name"],
                             )
-                        # Convert to integer
-                        for package_field in package_fields:
-                            if package_field["name"] == field["name"]:
-                                if package_field["type"] != "number":
-                                    raise Exception(
-                                        f'Tried to round a field ("{field["name"]}") that has not been cast to a number: {field["type"]}. Make sure all fields used with the round_fields processor are numbers.'
-                                    )
-                                package_field["type"] = "integer"
+                        )
+                package_fields_lookup = {f["name"]: f for f in package_fields}
+                for field in fields:
+                    if field.get("digits") is None:
+                        raise Exception(
+                            f'round_fields field {format_field_name(field["name"])} is missing "digits" '
+                            f"(the number of decimal places to round to)"
+                        )
+                    convert_to_integer = field.get("convert_to_integer", False)
+                    package_field = package_fields_lookup[field["name"]]
+                    field_type = package_field.get("type")
+                    # An integer can only be "rounded" to 0 digits as part of
+                    # convert_to_integer (a no-op); everything else must be a
+                    # number. Checked here, before any row, so the error names
+                    # the field and its type instead of failing mid-stream.
+                    if field_type != "number" and not (
+                        field_type == "integer"
+                        and convert_to_integer
+                        and field["digits"] == 0
+                    ):
+                        raise Exception(
+                            _not_a_number_message(field["name"], field_type)
+                        )
+                    if convert_to_integer and field["digits"] == 0:
+                        package_field["type"] = "integer"
 
                 resource["schema"]["fields"] = package_fields
         yield package.pkg

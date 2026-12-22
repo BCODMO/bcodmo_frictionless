@@ -10,8 +10,13 @@
         "type": "object",
         "properties": {
           "operation": {},
-          "target": {"type": "string"},
-          "source": {},
+          "target": {
+            "type": "string",
+            "x-field-ref": "new"
+          },
+          "source": {
+            "x-field-ref": true
+          },
           "with": {}
         },
         "additionalProperties": false

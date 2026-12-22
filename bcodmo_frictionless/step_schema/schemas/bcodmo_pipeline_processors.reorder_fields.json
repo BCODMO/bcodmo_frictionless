@@ -3,7 +3,9 @@
   "title": "bcodmo_pipeline_processors.reorder_fields",
   "type": "object",
   "properties": {
-    "fields": {},
+    "fields": {
+      "x-field-ref": true
+    },
     "resources": {}
   },
   "additionalProperties": false

@@ -2,6 +2,10 @@ from dataflows import Flow, PackageWrapper, schema_validator
 from dataflows.helpers.resource_matcher import ResourceMatcher
 import re
 
+from bcodmo_frictionless.bcodmo_pipeline_processors.helper import (
+    field_not_found_message,
+)
+
 
 def set_types(parameters, resources=None, regex=None, types={}):
     def func(package: PackageWrapper):
@@ -16,6 +20,12 @@ def set_types(parameters, resources=None, regex=None, types={}):
                     else:
                         pattern = re.compile(f"^{name}$")
                     if not any(pattern.match(f) for f in field_names):
+                        if not regex:
+                            raise Exception(
+                                field_not_found_message(
+                                    name, field_names, resource["name"]
+                                )
+                            )
                         raise Exception(
                             f'Type pattern "{name}" did not match any fields in resource "{resource["name"]}". '
                             f'Available fields: {sorted(field_names)}'

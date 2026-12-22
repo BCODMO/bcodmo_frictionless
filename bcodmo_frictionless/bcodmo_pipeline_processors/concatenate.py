@@ -12,6 +12,8 @@ from bcodmo_frictionless.bcodmo_pipeline_processors.helper import (
     get_redis_progress_resource_key,
     REDIS_PROGRESS_DELETED_FLAG,
     REDIS_EXPIRES,
+    format_field_name,
+    nearest_field_name,
 )
 
 PROP_STREAMED_FROM = "dpp:streamedFrom"
@@ -151,9 +153,19 @@ def concatenate(
 
         unmatched_explicit = explicit_source_fields - available_source_fields
         if unmatched_explicit:
+            # Report each missing name with its nearest match (a name that
+            # differs from a loaded one only by a '\xa0' or a trailing space is
+            # shown escaped), then every available source field.
+            details = []
+            for name in sorted(unmatched_explicit):
+                match = nearest_field_name(name, available_source_fields)
+                detail = format_field_name(name)
+                if match is not None:
+                    detail += f" (did you mean {format_field_name(match)}?)"
+                details.append(detail)
             raise Exception(
                 f"The following source fields were explicitly listed but do not exist "
-                f"in any of the source resources: {sorted(unmatched_explicit)}. "
+                f"in any of the source resources: {', '.join(details)}. "
                 f"Available source fields: {sorted(available_source_fields)}"
             )
 

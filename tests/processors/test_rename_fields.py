@@ -33,3 +33,21 @@ def test_rename_fields_nonexistent_field():
     ]
     with pytest.raises(Exception, match="not found"):
         Flow(*flows).results()
+
+
+@pytest.mark.skipif(TEST_DEV, reason="test development")
+def test_rename_fields_identity_is_noop():
+    flows = [
+        data,
+        rename_fields(
+            {
+                "fields": [
+                    {"old_field": "col1", "new_field": "col1"},
+                    {"old_field": "col2", "new_field": "test2"},
+                ]
+            }
+        ),
+    ]
+    rows, datapackage, _ = Flow(*flows).results()
+    assert [f.name for f in datapackage.resources[0].schema.fields] == ["col1", "test2"]
+    assert rows[0] == [{"col1": "hello", "test2": "world"}]
