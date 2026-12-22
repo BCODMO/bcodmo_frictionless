@@ -31,7 +31,7 @@ class TestSchemas:
 
     def test_envelope_names_the_annotation_keys(self):
         props = load_schema("_step")["properties"]
-        for key in ("run", "parameters", "cache", "checkpoint", "bcodmo_notes", "llm_notes", "human_validated", "submission_source", "parameter_mapper_result"):
+        for key in ("run", "parameters", "cache", "checkpoint", "bcodmo_notes", "llm_notes", "human_validated", "llm_generated", "human_edited", "submission_source", "parameter_mapper_result"):
             assert key in props
 
     def test_has_schema(self):
