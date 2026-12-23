@@ -9,7 +9,9 @@
       "items": {
         "type": "object",
         "properties": {
-          "name": {},
+          "name": {
+            "x-field-ref": true
+          },
           "patterns": {
             "type": "array",
             "items": {

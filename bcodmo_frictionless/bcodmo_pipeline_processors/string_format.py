@@ -13,7 +13,10 @@ from bcodmo_frictionless.bcodmo_pipeline_processors.boolean_processor_helper imp
     get_compiled_boolean,
     check_line_compiled,
 )
-from bcodmo_frictionless.bcodmo_pipeline_processors.helper import get_missing_values
+from bcodmo_frictionless.bcodmo_pipeline_processors.helper import (
+    field_not_found_message,
+    get_missing_values,
+)
 
 
 def process_resource(rows, fields, missing_values, boolean_statement=None):
@@ -48,7 +51,9 @@ def process_resource(rows, fields, missing_values, boolean_statement=None):
                 row_values = []
                 for input_field in input_fields:
                     if input_field not in row:
-                        raise Exception(f"Input field {input_field} not found: {row}")
+                        raise Exception(
+                            field_not_found_message(input_field, list(row.keys()))
+                        )
                     if row[input_field] in missing_values or row[input_field] is None:
                         # There is a value in missing_values
                         # per discussion with data managers, set entire row to None
@@ -92,8 +97,11 @@ def string_format(fields, resources=None, boolean_statement=None):
                     for input_field in field_config.get("input_fields", []):
                         if input_field not in package_field_names:
                             raise Exception(
-                                f'Field "{input_field}" not found in resource "{resource["name"]}". '
-                                f'Available fields: {sorted(package_field_names)}'
+                                field_not_found_message(
+                                    input_field,
+                                    [f["name"] for f in resource["schema"]["fields"]],
+                                    resource["name"],
+                                )
                             )
 
                 # Create a list of names and a lookup dict for the new fields

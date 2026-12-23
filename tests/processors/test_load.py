@@ -882,3 +882,72 @@ def test_load_records_source_per_resource():
     rows, datapackage, _ = Flow(*flows).results()
     resources = datapackage.descriptor["resources"]
     assert resources[0]["bcodmo:loadedSheet"] == 2
+
+
+# A CSV whose only non-UTF-8 byte (latin-1 "u with umlaut") sits past the
+# encoding-detection sample, so auto-detection picks utf-8 and fails mid-file.
+LATE_LATIN1 = b"name,temp\n" + b"abc,1\n" * 5000 + b"Z\xfcrich,12\n"
+
+
+def _load_latin1(tmp_path, **extra):
+    path = tmp_path / "late_latin1.csv"
+    path.write_bytes(LATE_LATIN1)
+    return Flow(
+        load({"from": str(path), "name": "res", "format": "csv", **extra})
+    ).results()
+
+
+@pytest.mark.parametrize("encoding", ["latin-1", "cp1252"])
+def test_load_encoding_parameter(tmp_path, encoding):
+    rows, datapackage, _ = _load_latin1(tmp_path, encoding=encoding)
+    assert rows[0][-1] == {"name": "Zürich", "temp": "12"}
+    assert datapackage.resources[0].descriptor["encoding"] == encoding
+
+
+def test_load_utf16_encoding(tmp_path):
+    path = tmp_path / "utf16.csv"
+    path.write_bytes("name,temp\nSão,25\n".encode("utf-16"))
+    rows, _, _ = Flow(
+        load({"from": str(path), "name": "res", "format": "csv", "encoding": "utf-16"})
+    ).results()
+    assert rows[0] == [{"name": "São", "temp": "25"}]
+
+
+def test_load_encoding_error_says_to_set_encoding(tmp_path):
+    with pytest.raises(Exception) as info:
+        _load_latin1(tmp_path)
+    msg = str(info.value)
+    assert 'using "utf-8" encoding' in msg
+    assert 'Set the load step\'s "encoding" parameter' in msg
+
+
+def test_load_encoding_error_with_wrong_explicit_encoding(tmp_path):
+    with pytest.raises(Exception) as info:
+        _load_latin1(tmp_path, encoding="utf-8")
+    assert 'The load step\'s "encoding" is "utf-8", which does not match' in str(
+        info.value
+    )
+
+
+def test_preload_passes_encoding_to_loader():
+    # Multi-file bcodmo-aws loads preload through _preload_data; it used to call
+    # loader.load without the step's encoding, so an explicit one was ignored.
+    import io
+    from bcodmo_frictionless.bcodmo_pipeline_processors.standard_load_multiple import (
+        _preload_data,
+    )
+
+    class FakeLoader:
+        def __init__(self, **options):
+            self.encoding = None
+
+        def load(self, source, mode="t", encoding=None):
+            self.encoding = encoding or "utf-8"
+            return io.TextIOWrapper(io.BytesIO(LATE_LATIN1), self.encoding)
+
+    data, encoding, err = _preload_data("s3://b/k.csv", "t", FakeLoader, {}, "latin-1")
+    assert err is None and encoding == "latin-1" and data.endswith("Zürich,12\n")
+
+    data, encoding, err = _preload_data("s3://b/k.csv", "t", FakeLoader, {})
+    assert data is None
+    assert 'Set the load step\'s "encoding" parameter' in str(err)

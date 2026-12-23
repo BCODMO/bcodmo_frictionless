@@ -15,7 +15,9 @@
     "fields": {
       "type": "object",
       "properties": {},
-      "additionalProperties": true
+      "additionalProperties": true,
+      "x-field-ref-keys": "new",
+      "x-field-ref-values": true
     },
     "resources": {}
   },

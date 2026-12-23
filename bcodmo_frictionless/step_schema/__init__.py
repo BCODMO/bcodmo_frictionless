@@ -40,6 +40,26 @@ Schema conventions (a subset of JSON Schema draft-07):
   object is expected is the processor's error to report); everything else
   in JSON Schema is ignored.
 
+Field-reference annotations (documentation for tooling such as a static
+field-reference linter; the validator ignores every ``x-`` keyword):
+
+* ``"x-field-ref": true`` on a property: its value names an existing field
+  of the step's resource (a string, or a list of strings).
+* ``"x-field-ref": "new"``: its value names a field the step creates
+  (``rename_fields.new_field``, ``add_computed_field.target``).
+* ``"x-field-ref": "template"``: its value is a string whose ``{name}``
+  placeholders are existing field names (a boolean_statement, a math or
+  str.format value, a sort-by or join key string), or a list of field names.
+* ``"x-field-ref-keys": true`` / ``"new"`` on an object: its *keys* are
+  existing / new field names (``update_fields.fields``, ``set_types.types``
+  (patterns when ``regex`` is true), ``join.fields``, ``concatenate.fields``);
+  ``"x-field-ref-values": true`` additionally marks its values as lists of
+  existing field names (``concatenate.fields``).
+
+Join keys and ``join.fields[*].name`` refer to the source or target resource
+named alongside them, and concatenate's values to the source resources, not to
+the step's ``resources``.
+
 Usage::
 
     from bcodmo_frictionless.step_schema import validate_steps, StepSchemaError

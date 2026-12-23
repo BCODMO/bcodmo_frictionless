@@ -3,10 +3,14 @@
   "title": "bcodmo_pipeline_processors.extract_nonnumeric",
   "type": "object",
   "properties": {
-    "fields": {},
+    "fields": {
+      "x-field-ref": true
+    },
     "resources": {},
     "suffix": {},
-    "boolean_statement": {},
+    "boolean_statement": {
+      "x-field-ref": "template"
+    },
     "preserve_metadata": {}
   },
   "additionalProperties": false

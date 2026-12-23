@@ -9,7 +9,10 @@ from bcodmo_frictionless.bcodmo_pipeline_processors.boolean_processor_helper imp
     get_compiled_boolean,
     check_line_compiled,
 )
-from bcodmo_frictionless.bcodmo_pipeline_processors.helper import get_missing_values
+from bcodmo_frictionless.bcodmo_pipeline_processors.helper import (
+    field_not_found_message,
+    get_missing_values,
+)
 
 
 def process_resource(
@@ -28,7 +31,9 @@ def process_resource(
             for field in fields:
                 input_field = field["input_field"]
                 if input_field not in row:
-                    raise Exception(f"Input field {input_field} not found in row")
+                    raise Exception(
+                        field_not_found_message(input_field, list(row.keys()))
+                    )
                 row_value = row[input_field]
                 output_fields = field["output_fields"]
 
@@ -108,8 +113,11 @@ def split_column(fields, delete_input=False, resources=None, boolean_statement=N
                     input_field = field.get("input_field")
                     if input_field and input_field not in package_field_names:
                         raise Exception(
-                            f'Field "{input_field}" not found in resource "{resource["name"]}". '
-                            f'Available fields: {sorted(package_field_names)}'
+                            field_not_found_message(
+                                input_field,
+                                [f["name"] for f in resource["schema"]["fields"]],
+                                resource["name"],
+                            )
                         )
 
                 # Create field name -> field lookup dictionary for efficient access

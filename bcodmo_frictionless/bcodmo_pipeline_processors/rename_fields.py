@@ -3,6 +3,10 @@ from dataflows.helpers.resource_matcher import ResourceMatcher
 from dataflows import Flow
 import logging
 
+from bcodmo_frictionless.bcodmo_pipeline_processors.helper import (
+    field_not_found_message,
+)
+
 
 def process_resource(rows, fields):
     row_counter = 0
@@ -13,6 +17,9 @@ def process_resource(rows, fields):
             for field in fields:
                 old_field_name = field["old_field"]
                 new_field_name = field["new_field"]
+                if new_field_name == old_field_name:
+                    # Renaming a field to its own name is a no-op.
+                    continue
                 if new_field_name in new_row:
                     raise Exception(
                         f"New field name {new_field_name} already exists in row {new_row.keys()}"
@@ -37,8 +44,11 @@ def rename_fields(fields, resources=None):
                     new_field_name = field["new_field"]
                     if old_field_name not in package_field_names:
                         raise Exception(
-                            f'Field "{old_field_name}" not found in resource "{resource["name"]}". '
-                            f'Available fields: {sorted(package_field_names)}'
+                            field_not_found_message(
+                                old_field_name,
+                                [f["name"] for f in resource["schema"]["fields"]],
+                                resource["name"],
+                            )
                         )
                     for package_field in package_fields:
                         if package_field["name"] == old_field_name:

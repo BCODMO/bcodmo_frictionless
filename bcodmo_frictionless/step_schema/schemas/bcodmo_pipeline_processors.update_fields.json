@@ -31,15 +31,20 @@
           }
         },
         "additionalProperties": false
-      }
+      },
+      "x-field-ref-keys": true
     },
     "resources": {
       "type": "array",
-      "items": { "type": "string" },
+      "items": {
+        "type": "string"
+      },
       "minItems": 0,
       "maxItems": 1
     }
   },
-  "required": ["resources"],
+  "required": [
+    "resources"
+  ],
   "additionalProperties": false
 }

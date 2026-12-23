@@ -33,7 +33,12 @@ was expected. laminar_server runs it on every
 pipeline run and history save, and bcodmo_submit_api's file_statistics
 Lambda before its load step. A processor without a schema fails
 laminar_server at import, so add the schema with the processor. Keys marked
-`"deprecated": true` are accepted but never suggested. `python -m pytest
+`"deprecated": true` are accepted but never suggested. Keys that hold field
+names carry an `x-field-ref` annotation (`true` for an existing field, `"new"`
+for a field the step creates, `"template"` for a string with `{field}`
+placeholders; `x-field-ref-keys` / `x-field-ref-values` on maps keyed by field
+name) for tooling such as a field-reference linter; the validator ignores
+them. The step_schema module docstring has the details. `python -m pytest
 tests/step_schema` covers it.
 
 **After changing any schema, sync bcodmo_llm_api.** It keeps a copy under
@@ -80,6 +85,7 @@ Loads data into the package.
 - `sheet_regex` - treat `sheet` as a regex pattern to match multiple sheets
 - `sheet_separator` - separator for multiple sheet names in `sheet`
 - `format` - file format (supports `bcodmo-fixedwidth`, `bcodmo-regex-csv`)
+- `encoding` - text encoding of the source file(s), e.g. `utf-8`, `latin-1`, `cp1252`, `utf-16`. Optional; when omitted it is auto-detected from the first bytes of the file, which can miss a non-UTF-8 character further in (the error then says to set this). `cp1252`/`latin-1` is usual for CSVs exported from Excel on Windows
 - `recursion_limit` - override Python's recursion limit
 
 **Fixed-width format parameters** (when `format` is `bcodmo-fixedwidth`):
@@ -158,6 +164,13 @@ Dumps data to an S3-compatible storage.
 
 ## Field Manipulation Processors
 
+A step that references a field the resource does not have fails with the same
+message everywhere: the missing name, the resource, the nearest existing name
+and every available field. Names containing invisible or unusual whitespace (a
+non-breaking space `\xa0`, a trailing space) are shown escaped, e.g.
+`'Depth\xa0m'`, so a name that only looks identical to the loaded one is
+visible as different.
+
 ### **`bcodmo_pipeline_processors.rename_fields`**
 
 Renames fields.
@@ -167,7 +180,7 @@ Renames fields.
 - `resources` - list of resources to operate on
 - `fields` - list of field mappings
   - `old_field` - current field name
-  - `new_field` - new field name
+  - `new_field` - new field name (the same as `old_field` is a no-op)
 
 ---
 
@@ -355,7 +368,9 @@ Extracts non-numeric values from fields into new fields.
 
 ### **`bcodmo_pipeline_processors.round_fields`**
 
-Rounds numeric fields.
+Rounds numeric fields. Every field must already be typed `number` (use
+`set_types` first); any other type fails before the first row with the field
+and its type named.
 
 **Parameters:**
 
@@ -671,6 +686,20 @@ LINE_NUMBER > 10
 - All terms and operators must be separated by spaces
 - Regular expressions can only be compared with `==` or `!=` against strings
 - Values are compared based on their type (string `'5313'` does not equal number `5313`)
+- The whole statement must parse. Text left over after a complete expression is
+  an error, not ignored: `{a} == 1 & {b} == 2` (a single `&` is not an
+  operator), `{a} == 1 {b} == 2` (missing `AND`/`OR`), `{a} == {b} == {c}`
+  (chained comparison) and `{d} <= 2000-12-31T23:59Z` (date terms have no time
+  part) all fail. Wrap a value that contains a `'` in a regex instead, e.g.
+  `{site} == re'L.Isle Verte'`. The error names the step parameter and marks
+  where parsing stopped:
+
+  ```
+  Could not parse boolean_statement (boolean statement): unexpected text after a complete expression at character 10:
+      {a} == 1 & {b} == 2
+               ^
+  '{a} == 1' is a complete expression but '& {b} == 2' after it is not part of it. Check quotes and operators (...).
+  ```
 
 ---
 
@@ -679,6 +708,13 @@ LINE_NUMBER > 10
 The `boolean_add_computed_field` processor supports math expressions when `math_operation` is true.
 
 **Operators:** `+`, `-`, `*`, `/`, `^` (exponent)
+
+**Terms:** numbers and `{field}` references only. `ROW_NUMBER` / `LINE_NUMBER`
+are only supported in boolean statements, not in math expressions.
+
+Parentheses group sub-expressions. As with boolean statements the whole value
+must parse: `{a} + 2 foo` is an error (naming e.g.
+`fields[0].functions[1].value`), not `{a} + 2`.
 
 **Example:**
 

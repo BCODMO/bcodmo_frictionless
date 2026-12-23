@@ -2,6 +2,10 @@ import functools
 from dataflows import Flow, PackageWrapper
 from dataflows.helpers.resource_matcher import ResourceMatcher
 
+from bcodmo_frictionless.bcodmo_pipeline_processors.helper import (
+    field_not_found_message,
+)
+
 
 def update_fields(fields, resources=None):
     def func(package: PackageWrapper):
@@ -17,7 +21,11 @@ def update_fields(fields, resources=None):
                             break
                     if not field_metadata:
                         raise Exception(
-                            f'Field "{field_name}" not found in the datapackage'
+                            field_not_found_message(
+                                field_name,
+                                [f["name"] for f in fields_metadata],
+                                resource["name"],
+                            )
                         )
                     field_metadata.update(props)
 

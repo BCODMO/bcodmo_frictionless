@@ -8,7 +8,10 @@ from bcodmo_frictionless.bcodmo_pipeline_processors.boolean_processor_helper imp
     check_line_compiled,
 )
 
-from bcodmo_frictionless.bcodmo_pipeline_processors.helper import get_missing_values
+from bcodmo_frictionless.bcodmo_pipeline_processors.helper import (
+    field_not_found_message,
+    get_missing_values,
+)
 
 
 def _apply_function(function):
@@ -120,8 +123,11 @@ def find_replace(fields, resources=None, boolean_statement=None):
                     name = field.get("name", None)
                     if name is not None and name not in package_field_names:
                         raise Exception(
-                            f'Field "{name}" not found in resource "{resource["name"]}". '
-                            f'Available fields: {sorted(package_field_names)}'
+                            field_not_found_message(
+                                name,
+                                [f["name"] for f in resource["schema"]["fields"]],
+                                resource["name"],
+                            )
                         )
         yield package.pkg
         for rows in package:

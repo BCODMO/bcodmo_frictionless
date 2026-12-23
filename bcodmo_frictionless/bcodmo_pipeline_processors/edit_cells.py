@@ -10,7 +10,10 @@ from dataflows import Flow
 from dataflows.helpers.resource_matcher import ResourceMatcher
 
 
-from bcodmo_frictionless.bcodmo_pipeline_processors.helper import get_missing_values
+from bcodmo_frictionless.bcodmo_pipeline_processors.helper import (
+    field_not_found_message,
+    get_missing_values,
+)
 
 
 def normalize_edited(edited):
@@ -97,8 +100,11 @@ def edit_cells(edited, resources=None):
                         field = cell.get("field")
                         if field and field not in package_field_names:
                             raise Exception(
-                                f'Field "{field}" not found in resource "{resource["name"]}". '
-                                f'Available fields: {sorted(package_field_names)}'
+                                field_not_found_message(
+                                    field,
+                                    [f["name"] for f in resource["schema"]["fields"]],
+                                    resource["name"],
+                                )
                             )
         yield package.pkg
         for rows in package:

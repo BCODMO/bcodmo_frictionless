@@ -80,3 +80,52 @@ def test_round_fields_nonexistent_field():
     ]
     with pytest.raises(Exception, match="not found"):
         Flow(*flows).results()
+
+
+string_data = [{"col1": "4.323"}, {"col1": "1.5"}]
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        {"name": "col1", "digits": 2},
+        # Used to fail with a bare KeyError: 'type'.
+        {"name": "col1", "digits": 0, "convert_to_integer": True},
+    ],
+)
+def test_round_fields_not_a_number_names_field_and_type(field):
+    flows = [string_data, round_fields({"fields": [field]})]
+    with pytest.raises(Exception) as info:
+        Flow(*flows).results()
+    msg = str(info.value)
+    assert 'field "col1" has type \'string\'' in msg
+    assert "set_types" in msg
+    # Checked from the schema before any row is read.
+    assert "at row" not in msg
+
+
+def test_round_fields_not_a_number_even_when_no_row_matches():
+    flows = [
+        string_data,
+        round_fields(
+            {"fields": [{"name": "col1", "digits": 2}], "boolean_statement": "{col1} == 'zzz'"}
+        ),
+    ]
+    with pytest.raises(Exception, match="can only round number fields"):
+        Flow(*flows).results()
+
+
+def test_round_fields_missing_digits():
+    flows = [data, round_fields({"fields": [{"name": "col1"}]})]
+    with pytest.raises(Exception, match='missing "digits"'):
+        Flow(*flows).results()
+
+
+def test_round_fields_integer_convert_to_integer_is_allowed():
+    flows = [
+        [{"col1": 3}, {"col1": 4}],
+        round_fields({"fields": [{"name": "col1", "digits": 0, "convert_to_integer": True}]}),
+    ]
+    rows, datapackage, _ = Flow(*flows).results()
+    assert [r["col1"] for r in rows[0]] == [3, 4]
+    assert datapackage.resources[0].schema.fields[0].type == "integer"

@@ -15,14 +15,20 @@
             "items": {
               "type": "object",
               "properties": {
-                "field": {},
+                "field": {
+                  "x-field-ref": true
+                },
                 "format": {}
               },
               "additionalProperties": false
             }
           },
-          "input_field": {},
-          "output_field": {},
+          "input_field": {
+            "x-field-ref": true
+          },
+          "output_field": {
+            "x-field-ref": "new"
+          },
           "output_format": {},
           "output_type": {},
           "input_timezone": {},
@@ -39,7 +45,9 @@
         "additionalProperties": false
       }
     },
-    "boolean_statement": {}
+    "boolean_statement": {
+      "x-field-ref": "template"
+    }
   },
   "additionalProperties": false
 }

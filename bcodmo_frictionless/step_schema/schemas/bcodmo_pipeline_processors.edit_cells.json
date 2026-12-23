@@ -14,7 +14,9 @@
             "items": {
               "type": "object",
               "properties": {
-                "field": {},
+                "field": {
+                  "x-field-ref": true
+                },
                 "value": {},
                 "oldValue": {}
               },
